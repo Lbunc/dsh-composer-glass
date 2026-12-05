@@ -4,7 +4,7 @@
 
 **Frosted Glass & Dynamic Wallpaper — one uniform frosted-glass layer for the DSH conversation UI, with a wallpaper or looping video underneath**
 
-Sidebar Plugins → Frosted Glass & Dynamic Wallpaper → Configure
+Settings → Frosted Glass & Wallpaper
 
 [中文](README.md) | **English**
 
@@ -99,7 +99,7 @@ Sliders per group:
 
 ### Enable
 
-Sidebar Plugins → Frosted Glass & Dynamic Wallpaper: the row switch toggles the plugin, the config card tunes the material and the wallpaper. Every adjustment applies at once — no DSH restart needed; **after changing the wallpaper path, refresh the browser on web, restart the app on desktop**.
+Settings → Frosted Glass & Wallpaper: the page tunes the material and the wallpaper (the plugin row switch on the Plugins page still toggles the plugin). Every adjustment applies at once — no DSH restart needed; **after changing the wallpaper path, refresh the browser on web, restart the app on desktop**.
 
 ### Uninstall
 

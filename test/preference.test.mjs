@@ -443,21 +443,20 @@ test('client: choosing an option writes the choice through the form', async () =
   form.publish('ready', { enabled: true })
   const { doc, registered, primitives } = await loadAndApply(form)
 
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
-  assert.ok(card, 'the Plugins-page row-config card must be registered')
-  assert.equal(card.options.key, 'dsh-composer-glass#composer-glass', 'card key pairs bundle package with patch row id')
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  assert.ok(section, 'the settings-dialog section must be registered')
+  assert.ok(!registered.some((entry) => entry.options.name === 'plugins.row.config'),
+    'the old Plugins-page config entry must be gone')
+  assert.equal(section.options.id, 'composer-glass')
+  assert.equal(section.options.order, 22, 'the page sits directly below «Agent 预设» and the local-model section')
+  assert.equal(section.options.locale, 'dsh-composer-glass')
 
-  // The summary view renders the one-liner; the page view hosts the switch.
-  const summary = card.Component({ t: (key) => key, view: 'summary' })
-  assert.equal(summary.props.className, 'dsh-glass-cardSummary')
-  assert.deepEqual(summary.children, ['card.summary'])
-
-  // The page view is [WallpaperPanel, GlassRow, GroupsPanel]; expand the
+  // The page is [pageHead, WallpaperPanel, GlassRow, GroupsPanel]; expand the
   // GlassRow element by hand (the fake React does not) before searching for pills.
-  assert.ok(!findByType(card.Component({ t: (key) => key, view: 'page' }), primitives.Menu),
+  assert.ok(!findByType(section.Component({ t: (key) => key }), primitives.Menu),
     'no Menu primitive may be used — profiles do not ship it')
-  const pageTree = card.Component({ t: (key) => key, view: 'page' })
-  const rowHead = expand(pageTree.children[1])
+  const pageTree = section.Component({ t: (key) => key })
+  const rowHead = expand(pageTree.children[2])
   // The master switch is not a bare toggle: a visible label names what the pills control.
   const rowTitle = collectByClass(rowHead, 'dsh-glass-groupTitle')[0]
   assert.equal(rowTitle.children[0], 'row.master', 'the master switch row carries a text label')
@@ -475,20 +474,20 @@ test('client: choosing an option writes the choice through the form', async () =
   assert.equal(doc.attributes.get('data-dsh-glass'), 'on')
 })
 
-test('client: the page card hosts one tuning panel per surface group', async () => {
+test('client: the settings page hosts one tuning panel per surface group', async () => {
   const form = makeForm()
   form.publish('ready', { enabled: true })
   const { registered } = await loadAndApply(form)
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
-  const pageTree = card.Component({ t: (key) => key, view: 'page' })
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  const pageTree = section.Component({ t: (key) => key })
 
-  const groups = collectByClass(expand(pageTree.children[2]), 'dsh-glass-group')
+  const groups = collectByClass(expand(pageTree.children[3]), 'dsh-glass-group')
   assert.equal(groups.length, 7, 'seven surface groups: card, floaters, chips, toBottom, sidebar, content, dialogs')
 
-  const sliders = collectByClass(expand(pageTree.children[2]), 'dsh-glass-slider')
+  const sliders = collectByClass(expand(pageTree.children[3]), 'dsh-glass-slider')
   assert.equal(sliders.length, 42, 'six sliders (blur/tint/saturate/brightness/shadow/highlight) per group')
 
-  const resets = collectByClass(expand(pageTree.children[2]), 'dsh-glass-reset')
+  const resets = collectByClass(expand(pageTree.children[3]), 'dsh-glass-reset')
   assert.equal(resets.length, 1, 'exactly one reset-to-preset button')
 })
 
@@ -496,8 +495,8 @@ test('client: group pills and the reset write flat Config fields', async () => {
   const form = makeForm()
   form.publish('ready', { enabled: true })
   const { registered } = await loadAndApply(form)
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
-  const panelTree = expand(card.Component({ t: (key) => key, view: 'page' }).children[2])
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  const panelTree = expand(section.Component({ t: (key) => key }).children[3])
 
   // The first group box's off pill writes `<group>_on = false`.
   const groups = collectByClass(panelTree, 'dsh-glass-group')
@@ -529,8 +528,8 @@ test('client: a slider commit persists the value the gesture previewed', async (
   const form = makeForm()
   form.publish('ready', { enabled: true })
   const { registered } = await loadAndApply(form)
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
-  const panelTree = expand(card.Component({ t: (key) => key, view: 'page' }).children[2])
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  const panelTree = expand(section.Component({ t: (key) => key }).children[3])
 
   // The first group's first slider (card blur). Mid-drag previews live; the
   // release reads the value off the input itself — a captured prop would have
@@ -1190,9 +1189,9 @@ test('client: the wallpaper panel writes flat Config fields', async () => {
   const form = makeForm()
   form.publish('ready', { enabled: true })
   const { registered, doc } = await loadAndApply(form)
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
-  const pageTree = card.Component({ t: (key) => key, view: 'page' })
-  const wallpaperBox = collectByClass(expand(pageTree.children[0]), 'dsh-glass-group')[0]
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  const pageTree = section.Component({ t: (key) => key })
+  const wallpaperBox = collectByClass(expand(pageTree.children[1]), 'dsh-glass-group')[0]
   assert.ok(wallpaperBox, 'the page card hosts a wallpaper box at the top')
 
   // The head pills enable the wallpaper first (a path alone shows nothing).
@@ -1231,13 +1230,13 @@ test('client: the picker pre-checks the size cap and uploads small files', async
   const form = makeForm()
   form.publish('ready', { enabled: true, wallpaper_on: true })
   const { doc, registered } = await loadAndApply(form)
-  const card = registered.find((entry) => entry.options.name === 'plugins.row.config')
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
   // WallpaperPanel's hooks run inside expand() (where function components are
   // invoked), so the slot cursor must reset around the whole render+expand.
   const renderBox = () => {
     resetHooks()
-    const tree = card.Component({ t: (key) => key, view: 'page' })
-    return collectByClass(expand(tree.children[0]), 'dsh-glass-group')[0]
+    const tree = section.Component({ t: (key) => key })
+    return collectByClass(expand(tree.children[1]), 'dsh-glass-group')[0]
   }
   const wallpaperBox = renderBox()
 
