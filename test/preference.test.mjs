@@ -1083,6 +1083,12 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*rgba\\(255, 255, 255, 0\\.17\\)'))
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*--dsw-alias-markdown-code-block: transparent'))
   }
+  // The conversation-stats page is restored to its native opaque look under
+  // the wallpaper: neither the page root nor the table body cells paint a
+  // background natively — they sit on the conversation chrome's
+  // `--dsw-alias-bg-base`, which the wallpaper section clears — so the root
+  // gets the theme's base fill back (both builds), as a plain panel, not glass.
+  assert.match(css, /\.OiOZ0a_root, :root\[data-dsh-wallpaper="on"\] \.O9N_wq_root \{ background: var\(--dsw-alias-bg-base\) !important; \}/)
   // The plugin-manager page column frosts into one glass panel under the
   // wallpaper (its rows otherwise sit straight on the photo) — both builds.
   assert.match(css, /\.X_2TxG_page, :root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.V7pFBG_page[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
