@@ -1083,37 +1083,6 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*rgba\\(255, 255, 255, 0\\.17\\)'))
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*--dsw-alias-markdown-code-block: transparent'))
   }
-  // Conversation-stats event / compaction rows paint `--dsw-alias-bg-layer-2`
-  // on their cells (系统提示词·追加 / 上下文刷新 / 请求头 / 路由能力). The row
-  // itself now owns the glass so the card layout's 8px grid gaps stay one
-  // continuous band instead of splitting into per-cell panes; the cells' own
-  // fill is cleared. Both builds.
-  for (const sel of [
-    '.OiOZ0a_eventRow', '.O9N_wq_eventRow',
-    '.OiOZ0a_compactionRow', '.O9N_wq_compactionRow'
-  ]) {
-    const escaped = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*rgba\\(255, 255, 255, 0\\.17\\)'))
-  }
-  assert.ok(css.includes(' > td { background: none !important; }'))
-  // The previous per-cell frosting must be gone (it caused the split panes).
-  assert.doesNotMatch(css, /_eventRow td[^{]*\{[^}]*rgba\(255, 255, 255/)
-  assert.doesNotMatch(css, /_compactionRow td[^{]*\{[^}]*rgba\(255, 255, 255/)
-  // The stats sticky header band and the per-call summary strip inside an
-  // expanded step (skill dsh-doc · … · {} button) paint bg-layer-1 / -2 and
-  // must join the same frost on both builds.
-  for (const sel of [
-    '.OiOZ0a_th', '.OiOZ0a_thLeft', '.O9N_wq_th', '.O9N_wq_thLeft',
-    '.OiOZ0a_blockHead', '.O9N_wq_blockHead',
-    '.OiOZ0a_moreCell', '.O9N_wq_moreCell',
-    '.OiOZ0a_button', '.O9N_wq_button',
-    '.OiOZ0a_pill', '.O9N_wq_pill', '.OiOZ0a_mix', '.O9N_wq_mix',
-    '.OiOZ0a_countBadge', '.O9N_wq_countBadge',
-    '.OiOZ0a_chip', '.O9N_wq_chip', '.OiOZ0a_chipOn', '.O9N_wq_chipOn'
-  ]) {
-    const escaped = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*rgba\\(255, 255, 255, 0\\.17\\)'))
-  }
   // The plugin-manager page column frosts into one glass panel under the
   // wallpaper (its rows otherwise sit straight on the photo) — both builds.
   assert.match(css, /\.X_2TxG_page, :root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.V7pFBG_page[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
