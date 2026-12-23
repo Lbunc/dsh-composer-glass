@@ -60,8 +60,8 @@
   },
   "peerDependencies": {
     "react": "^18.2.0",
-    "@deepseek-ai/cordis": "~4.2.0",
-    "@deepseek-ai/schemastery": "~3.20.0",
+    "@deepseek-ai/cordis": ">=4.2.0",
+    "@deepseek-ai/schemastery": ">=3.20.0",
     "@deepseek-ai/dsh-api-remotes": ">=0.1.7-rc.1",
     "@deepseek-ai/dsh-client-ui-settings": ">=0.1.7-rc.1",
     "@deepseek-ai/dsh-client-locale": ">=0.1.7-rc.1"
