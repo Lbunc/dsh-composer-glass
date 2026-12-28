@@ -396,7 +396,10 @@ test('client: the shared material covers the composer, todo dock, to-bottom butt
   // plus the card's ::before underlay (the card itself sets
   // backdrop-filter:none so the slash popover can blur the real page) — ten
   // blur carriers, each with the prefixed and unprefixed declaration.
-  assert.equal((css.match(/backdrop-filter:\s*blur\(/g) || []).length, 20)
+  // The lookbehind keeps the slash menu's `--dsw-menu-backdrop-filter:` token
+  // declaration (0.4.0-rc.1: MenuSurface's `.material` child reads it) out of
+  // the carrier count — it feeds one carrier's blur, it is not a carrier.
+  assert.equal((css.match(/(?<!--dsw-menu-)backdrop-filter:\s*blur\(/g) || []).length, 20)
 
   // The 1px edge line rides on outline (offset -1px), not an inset box-shadow
   // layer: a ring layer scatters into a ~20px fog band on surfaces whose render
@@ -659,6 +662,9 @@ test('client: global on with every group off restores the shipped chrome', async
   assert.doesNotMatch(css, /\.wSkVaW_/, 'no chrome-clearing rule may survive all groups off')
   assert.doesNotMatch(css, /\.an3WzG_/, 'no desktop chrome-clearing rule may survive')
   assert.doesNotMatch(css, /\.pI_x6G_/, 'no wallpaper chrome may leak into a glass-only stylesheet')
+  assert.doesNotMatch(css, /\.hKdVjq_ioCard/, 'content off removes the tool-row io card rule')
+  assert.doesNotMatch(css, /\.bakhba_body/, 'content off removes the command-result body rule')
+  assert.doesNotMatch(css, /\.hSzSIW_root/, 'content off removes the turn-trigger card rule')
   assert.doesNotMatch(css, /backdrop-filter:\s*blur\(/, 'no glass surface rule may survive')
   // The shadow variables stay: inert defaults, not chrome.
   assert.match(css, /--dsh-glass-ring: rgba\(255,255,255,0\.34\)/)
@@ -670,6 +676,14 @@ test('client: the slash-command menu anchors on its stable data attribute', asyn
   const css = styles.map((el) => el.textContent).join('\n')
 
   assert.match(css, /:root\[data-dsh-glass="on"\] \[data-trigger-menu\]/)
+  // 0.4.0-rc.1: MenuSurface paints through a child `.material` layer reading
+  // the menu tokens; the plugin overrides them on the surface so the child
+  // renders the shared material, and strips the container's own background/
+  // blur so exactly one glass layer remains (a container filter would also
+  // blind the child's blur to the page — the same trap the card avoids).
+  assert.match(css, /--dsw-menu-surface-fill: color-mix\(in srgb, var\(--dsw-specific-input-major\) calc\(/)
+  assert.match(css, /--dsw-menu-backdrop-filter: blur\(/)
+  assert.match(css, /\[data-trigger-menu\][^{]*\{[^}]*background-color: transparent !important/)
   // A structural :has selector would frost every other listbox holder too.
   assert.doesNotMatch(css, /div:has\(> \[role=listbox\]\)/)
 })
@@ -1183,6 +1197,14 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
   assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.md-code-block[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   assert.match(css, /\[data-message-bubble\][^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   assert.match(css, /\.nyYjTG_file[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  // 0.4.0-rc.1: the tool-row io card (input/output sections), the
+  // command-result body and the turn-trigger card join the same content
+  // frost on both builds; the trigger card also keeps a hover cue.
+  assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.hKdVjq_ioCard[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.o3BgMG_ioCard[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.bakhba_body[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.hSzSIW_root[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.hSzSIW_root:hover/)
   assert.match(css, /--dsl-code-block-background: transparent/)
   assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] code:not\(pre code\) \{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   // Chromium samples an inline box's backdrop THROUGH its own text, so a
@@ -1195,6 +1217,11 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
   assert.match(css, /\.mna1RW_card[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   assert.match(css, /\.LVzXQa_card[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   assert.match(css, /\.Mbwy4a_card[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  // 0.4.0-rc.1: the ask-user record card (AskQuestionCard) paints
+  // `--dsw-alias-bg-base` at full strength as its own shell, so it joins the
+  // dialogs frost on both builds.
+  assert.match(css, /\.ZG377q_card[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.fsXYAq_card[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.Mbwy4a_customBlock, :root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.wnLwla_customBlock \{ background-color: rgba\(255, 255, 255, 0\.17\) !important; \}/)
   // The expanded reasoning row (a sticky header painting `--dsw-alias-bg-base`)
   // gets the glass material instead of the near-black slab. The frost must
@@ -1228,6 +1255,15 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*rgba\\(255, 255, 255, 0\\.17\\)'))
     assert.match(css, new RegExp(escaped + '[^{]*\\{[^}]*--dsw-alias-markdown-code-block: transparent'))
   }
+  // 0.4.0-rc.1: the presented-artifact output block (PresentRow) paints
+  // `--dsw-alias-bg-layer-1` and the context-injection row body (the
+  // "system prompt updated" disclosure) paints
+  // `--dsw-alias-markdown-code-block` at full strength inside the
+  // transcript; both join the content frost on both builds.
+  assert.match(css, /\.YcWBLa_output[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\._93YTAG_output[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.iFrn8G_body[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /\.XrJvXW_body[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
   // The conversation-stats page is restored to its native opaque look under
   // the wallpaper: neither the page root nor the table body cells paint a
   // background natively — they sit on the conversation chrome's
@@ -1237,13 +1273,13 @@ test('client: a stored image wallpaper paints the layer and clears the window ch
   // The plugin-manager page column frosts into one glass panel under the
   // wallpaper (its rows otherwise sit straight on the photo) — both builds.
   assert.match(css, /\.X_2TxG_page, :root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \.V7pFBG_page[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
-  // The plugin page's sticky header strip (0.2.2-rc.1) masks the rows under it
-  // with a `::before` painting --dsw-alias-bg-base at full strength; the page
-  // frost never reached that pseudo, so the whole header band stayed an opaque
-  // white slab over the wallpaper. It joins the same content frost — both
-  // platform builds, same material.
-  assert.match(css, /\.X_2TxG_pageBar\[data-natural\]::before[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
-  assert.match(css, /\.V7pFBG_pageBar\[data-natural\]::before[^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  // The plugin page's sticky header band: 0.4.0-rc.1 paints its opaque fill on
+  // the bar element itself (`[data-plugin-bar]`, the only element in the app
+  // carrying that attribute, on both builds); the page frost never covered the
+  // element's fill, so the band stayed an opaque slab over the wallpaper. It
+  // joins the same content frost — one attribute selector, same material.
+  assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] \[data-plugin-bar\][^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
+  assert.match(css, /:root\[data-dsh-wallpaper="on"\]\[data-dsh-glass="on"\] body\[data-ds-dark-theme\] \[data-plugin-bar\][^{]*\{[^}]*rgba\(28, 28, 32, 0\.45\)/)
   // The automation-tasks page root paints an opaque --dsw-alias-bg-base panel
   // across the whole content column (no sticky header pseudo on this page),
   // so the root itself joins the same content frost — both builds.
@@ -1287,6 +1323,7 @@ test('client: the dialogs group owns the approval and ask cards', async () => {
 
   assert.doesNotMatch(css, /\.mna1RW_card/, 'dialogs off removes the approval card rule')
   assert.doesNotMatch(css, /\.LVzXQa_card/, 'dialogs off removes the question card rule')
+  assert.doesNotMatch(css, /\.ZG377q_card/, 'dialogs off removes the ask-question record card rule')
   assert.doesNotMatch(css, /\.Mbwy4a_customBlock/, 'dialogs off removes the nested answer block rule')
   // The content surfaces are the content group's business and stay on.
   assert.match(css, /\[data-message-bubble\][^{]*\{[^}]*rgba\(255, 255, 255, 0\.17\)/)
