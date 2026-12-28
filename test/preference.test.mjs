@@ -130,13 +130,11 @@ function makeDocument() {
       getAttribute: (name) => attributes.get(name),
       removeAttribute: (name) => attributes.delete(name),
     },
-    head: { appendChild: (el) => { styles.push(el) } },
+    // The head keeps a children array too: a teardown run removes the style
+    // tag through the ordinary element.remove(), which filters parent.children.
+    head: { children: [], appendChild: (el) => { styles.push(el); el.parent = doc.head; doc.head.children.push(el) } },
     createElement: (tag) => makeElement(tag),
     body: makeElement('body'),
-  }
-  doc.head.appendChild = (el) => {
-    styles.push(el)
-    el.parent = doc.head
   }
   return doc
 }
@@ -233,8 +231,13 @@ async function loadAndApply(form) {
 
   const registered = []
   const requested = []
+  const cleanups = []
   const ctx = {
-    effect: (fn) => fn(),
+    effect: (fn) => {
+      const dispose = fn()
+      if (typeof dispose === 'function') cleanups.push(dispose)
+      return dispose
+    },
     locale: {
       register: () => () => {},
       bind: () => (key) => key,
@@ -255,7 +258,7 @@ async function loadAndApply(form) {
     },
   }
   mod.apply(ctx)
-  return { mod, doc, registered, requested, styles: doc.styles, primitives }
+  return { mod, doc, registered, requested, styles: doc.styles, primitives, cleanups }
 }
 
 /** A config form whose snapshot the test drives by hand (ConfigForm shape). */
@@ -1440,6 +1443,33 @@ test('client: the picker pre-checks the size cap and uploads small files', async
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+test('client: teardown removes the picker input, the wall layer and the root attributes', async () => {
+  const form = makeForm()
+  form.publish('ready', { enabled: true, wallpaper_on: true, wallpaper_path: 'E:/Pictures/wallpaper.jpg' })
+  const { doc, registered, cleanups } = await loadAndApply(form)
+  assert.equal(doc.body.children.length, 1, 'the wallpaper layer is mounted')
+
+  // Mount the settings page and open the file picker so the hidden input
+  // exists beside the layer.
+  const section = registered.find((entry) => entry.options.name === 'settings.section')
+  resetHooks()
+  const tree = section.Component({ t: (key) => key })
+  const wallpaperBox = collectByClass(expand(tree.children[1]), 'dsh-glass-group')[0]
+  const browse = collectByClass(wallpaperBox, 'dsh-glass-reset')[0]
+  browse.props.onClick()
+  const input = doc.body.children.find((el) => el.tag === 'input')
+  assert.ok(input, 'the hidden file input is mounted beside the wallpaper layer')
+  assert.equal(doc.body.children.length, 2)
+
+  // Plugin unload disposes every effect (reverse registration order).
+  for (const dispose of [...cleanups].reverse()) dispose()
+  assert.ok(!doc.attributes.has('data-dsh-glass'), 'the glass attribute is removed')
+  assert.ok(!doc.attributes.has('data-dsh-wallpaper'), 'the wallpaper attribute is removed')
+  assert.ok(!input.connected, 'the hidden file input leaves the body')
+  assert.equal(doc.body.children.length, 0, 'the wallpaper layer leaves the body too')
+  assert.equal(doc.head.children.length, 0, 'the style tag leaves the head')
 })
 
 test('client: a first install adopts the bundled default wallpaper, an existing one never asks', async () => {
