@@ -16,7 +16,7 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import {
@@ -283,6 +283,58 @@ function makeForm() {
     },
   }
   return form
+}
+
+/**
+ * A bare req surface with deferred event firing AND async-iteration support,
+ * like a node:http IncomingMessage: the upload handler consumes the body with
+ * `for await`, tests push chunks with fire('data', ...), finish with
+ * fire('end'), and drop the connection with fire('error', err) — which
+ * rejects the iteration exactly like a real aborted request.
+ */
+function makeReq(headers) {
+  const cbs = {}
+  const queue = []
+  let ended = false
+  let pendingError = null
+  let wake = null
+  const req = {
+    method: 'POST',
+    headers,
+    destroyed: false,
+    on: (ev, cb) => { (cbs[ev] ||= []).push(cb); return req },
+    fire: (ev, ...args) => {
+      for (const cb of cbs[ev] || []) cb(...args)
+      if (ev === 'data') queue.push(args[0])
+      else if (ev === 'end') ended = true
+      else if (ev === 'error') pendingError = args[0]
+      if (wake) { const w = wake; wake = null; w() }
+    },
+    destroy() {
+      this.destroyed = true
+      ended = true
+      if (wake) { const w = wake; wake = null; w() }
+    },
+  }
+  req[Symbol.asyncIterator] = () => {
+    const step = () => {
+      if (queue.length > 0) return Promise.resolve({ done: false, value: queue.shift() })
+      if (pendingError) { const e = pendingError; pendingError = null; return Promise.reject(e) }
+      if (ended) return Promise.resolve({ done: true })
+      return new Promise((resolve) => { wake = () => resolve(step()) })
+    }
+    return { next: step, return: () => Promise.resolve({ done: true }) }
+  }
+  return req
+}
+
+/** A bare res surface recording status, headers and written chunks. */
+function makeRes() {
+  const res = { statusCode: 0, headers: {}, chunks: [] }
+  res.setHeader = (k, v) => { res.headers[k] = v }
+  res.writeHead = (code, extra) => { res.statusCode = code; if (extra) Object.assign(res.headers, extra) }
+  res.end = (chunk) => { if (chunk) res.chunks.push(chunk) }
+  return res
 }
 
 /** Depth-first search for the first element built from `type`. */
@@ -734,12 +786,6 @@ test('host: the wallpaper handler reads the apply-time config, never ctx.config'
     hostApply(ctx, config)
     return route.handler
   }
-  const makeRes = () => {
-    const res = { statusCode: 0, headers: {}, chunks: [] }
-    res.setHeader = (k, v) => { res.headers[k] = v }
-    res.end = (chunk) => { if (chunk) res.chunks.push(chunk) }
-    return res
-  }
   // Volatile fields arrive as frozen `{ get() }` live references.
   const ref = (value) => ({ get: () => value })
 
@@ -782,25 +828,6 @@ test('host: normalizeWallpaperPath strips one surrounding quote pair', () => {
 })
 
 test('host: the upload route stores picked files under the plugin storage dir', async () => {
-  const makeRes = () => {
-    const res = { statusCode: 0, headers: {}, chunks: [] }
-    res.setHeader = (k, v) => { res.headers[k] = v }
-    res.writeHead = (code) => { res.statusCode = code }
-    res.end = (chunk) => { if (chunk) res.chunks.push(chunk) }
-    return res
-  }
-  // A bare req surface with deferred event firing, like node:http streams.
-  const makeReq = (headers) => {
-    const cbs = {}
-    return {
-      method: 'POST',
-      headers,
-      on: (ev, cb) => { (cbs[ev] ||= []).push(cb) },
-      fire: (ev, ...args) => { for (const cb of cbs[ev] || []) cb(...args) },
-      destroyed: false,
-      destroy() { this.destroyed = true },
-    }
-  }
   const prevHome = process.env.DSH_HOME
   const tmp = await mkdtemp(join(tmpdir(), 'dsh-glass-upload-'))
   process.env.DSH_HOME = tmp
@@ -874,6 +901,121 @@ test('host: the upload route stores picked files under the plugin storage dir', 
     await doneKeep
     assert.equal(resKeep.statusCode, 200)
     assert.equal(await readFile(stored, 'utf8'), 'fresh', 'the earlier upload survives by default')
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = prevHome
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test('host: the serve route refuses non-media paths the config may carry', async () => {
+  // wallpaper_path is a free-form string every settings writer controls, so
+  // the serve route must never stream an arbitrary readable file over it:
+  // only the media kinds the client would render anyway (the same whitelist
+  // the upload route enforces). The host stays a file server for wallpapers,
+  // not for whatever path lands in the config.
+  const tmp = await mkdtemp(join(tmpdir(), 'dsh-glass-serve-'))
+  try {
+    const secret = join(tmp, 'credentials.txt')
+    await writeFile(secret, 'top-secret-bytes')
+    const pic = join(tmp, 'wallpaper.jpg')
+    await writeFile(pic, 'jpeg-bytes')
+
+    const registerThrough = (config) => {
+      let route
+      const ctx = {
+        inject: (deps, callback) => callback({
+          webServer: {
+            register: (r) => {
+              if (r.path === WALLPAPER_ROUTE) route = r
+              return () => {}
+            },
+          },
+        }),
+        effect: (fn) => fn(),
+      }
+      hostApply(ctx, config)
+      return route.handler
+    }
+
+    // A non-media extension is refused (415, the upload route's code) before
+    // the file is even stat-ed, and the body never carries its bytes.
+    const refused = registerThrough({ wallpaper_on: true, wallpaper_path: secret })
+    const resBad = makeRes()
+    await refused({ method: 'HEAD', headers: {} }, resBad)
+    assert.equal(resBad.statusCode, 415)
+    assert.match(resBad.chunks.join(''), /unsupported-media-type/)
+    assert.doesNotMatch(resBad.chunks.join(''), /top-secret-bytes/)
+
+    // A real media kind passes the gate and serves (HEAD: headers only, no
+    // body) with the right content type and length.
+    const served = registerThrough({ wallpaper_on: true, wallpaper_path: pic })
+    const resOk = makeRes()
+    await served({ method: 'HEAD', headers: {} }, resOk)
+    assert.equal(resOk.statusCode, 200)
+    assert.equal(resOk.headers['content-type'], 'image/jpeg')
+    assert.equal(resOk.headers['content-length'], 'jpeg-bytes'.length)
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test('host: a mid-stream request failure leaves no partial file behind', async () => {
+  // A dropped connection mid-upload maps to the buffered version's 400
+  // upload-read-failed, and neither the final name nor a `.part` remnant
+  // survives in the store: a failed upload must never leave a wallpaper-
+  // shaped file for the pruner or the user to trip over.
+  const prevHome = process.env.DSH_HOME
+  const tmp = await mkdtemp(join(tmpdir(), 'dsh-glass-abort-'))
+  process.env.DSH_HOME = tmp
+  try {
+    const handler = saveWallpaperUpload()
+    const req = makeReq({ 'x-dsh-filename': 'a.jpg' })
+    const res = makeRes()
+    const done = handler(req, res)
+    req.fire('data', Buffer.from('partial-bytes'))
+    req.fire('error', Object.assign(new Error('client went away'), { code: 'ECONNRESET' }))
+    await done
+    assert.equal(res.statusCode, 400)
+    assert.deepEqual(JSON.parse(res.chunks.join('')), { code: 'upload-read-failed' })
+    const storeDir = join(tmp, 'storages', 'composer-glass')
+    assert.deepEqual(await readdir(storeDir), [], 'no partial or final file survives')
+  } finally {
+    if (prevHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = prevHome
+    await rm(tmp, { recursive: true, force: true })
+  }
+})
+
+test('host: a multi-chunk upload lands in order under backpressure', async () => {
+  // The streaming rewrite honours the write stream's backpressure: many
+  // chunks land in order without the handler holding the whole body in
+  // memory, and the rename-into-place leaves the exact bytes behind.
+  const prevHome = process.env.DSH_HOME
+  const tmp = await mkdtemp(join(tmpdir(), 'dsh-glass-stream-'))
+  process.env.DSH_HOME = tmp
+  try {
+    const handler = saveWallpaperUpload()
+    const req = makeReq({ 'x-dsh-filename': 'clip.webm' })
+    const res = makeRes()
+    const done = handler(req, res)
+    const chunks = []
+    // 300 × 32 KiB ≈ 9.4 MiB: enough to push a real write stream past its
+    // high-water mark so the drain/backpressure path runs for real.
+    for (let i = 0; i < 300; i++) {
+      const chunk = Buffer.alloc(32 * 1024, i % 251)
+      chunks.push(chunk)
+      req.fire('data', chunk)
+    }
+    req.fire('end')
+    await done
+    assert.equal(res.statusCode, 200)
+    const stored = JSON.parse(res.chunks.join('')).path
+    assert.match(stored, /storages[/\\]composer-glass[/\\]wallpaper-\d+\.webm$/)
+    const landed = await readFile(stored)
+    assert.ok(landed.equals(Buffer.concat(chunks)), 'the bytes land in order, complete')
+    const dir = join(tmp, 'storages', 'composer-glass')
+    assert.deepEqual((await readdir(dir)).filter((n) => n.endsWith('.part')), [], 'no `.part` remnant beside the stored file')
   } finally {
     if (prevHome === undefined) delete process.env.DSH_HOME
     else process.env.DSH_HOME = prevHome
