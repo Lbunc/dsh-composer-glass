@@ -23,11 +23,11 @@ Settings → Frosted Glass & Wallpaper
 
 **Starting a session**
 
-<img src="images/01-start.webp" alt="Starting a session preview" width="720">
+<img src="https://raw.githubusercontent.com/Lbunc/dsh-composer-glass/main/images/01-start.webp" alt="Starting a session preview" width="720">
 
 **In conversation**
 
-<img src="images/02-in-conversation.webp" alt="In conversation preview" width="720">
+<img src="https://raw.githubusercontent.com/Lbunc/dsh-composer-glass/main/images/02-in-conversation.webp" alt="In conversation preview" width="720">
 
 </div>
 

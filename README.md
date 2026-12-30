@@ -23,11 +23,11 @@
 
 **开始会话**
 
-<img src="images/01-start.webp" alt="开始会话动态预览" width="720">
+<img src="https://raw.githubusercontent.com/Lbunc/dsh-composer-glass/main/images/01-start.webp" alt="开始会话动态预览" width="720">
 
 **会话正文**
 
-<img src="images/02-in-conversation.webp" alt="会话正文动态预览" width="720">
+<img src="https://raw.githubusercontent.com/Lbunc/dsh-composer-glass/main/images/02-in-conversation.webp" alt="会话正文动态预览" width="720">
 
 </div>
 
