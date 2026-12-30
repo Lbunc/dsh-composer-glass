@@ -684,6 +684,11 @@ test('client: the slash-command menu anchors on its stable data attribute', asyn
   assert.match(css, /--dsw-menu-surface-fill: color-mix\(in srgb, var\(--dsw-specific-input-major\) calc\(/)
   assert.match(css, /--dsw-menu-backdrop-filter: blur\(/)
   assert.match(css, /\[data-trigger-menu\][^{]*\{[^}]*background-color: transparent !important/)
+  // The shipped bottom "scroll for more" gradient (.menu[data-overflow-below]::after,
+  // fading to the opaque --dsw-specific-menu) only appears while the list is not
+  // scrolled to the last row; over the frosted pane it reads as a white mask slab,
+  // so the plugin drops it — scoped to this menu by its stable data attributes.
+  assert.match(css, /:root\[data-dsh-glass="on"\] \[data-trigger-menu\]\[data-overflow-below\]::after \{ display: none !important; \}/)
   // A structural :has selector would frost every other listbox holder too.
   assert.doesNotMatch(css, /div:has\(> \[role=listbox\]\)/)
 })
